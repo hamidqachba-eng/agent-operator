@@ -1,0 +1,11 @@
+{
+  "_note": "Registry of projects the agent may read. path uses ${OPERATOR_WORKSPACE}. Checks are named argv arrays, never shell strings. contextPack is optional.",
+  "projects": [
+    {
+      "id": "example-app",
+      "path": "${OPERATOR_WORKSPACE}/example-app",
+      "healthUrls": ["https://example.com/health"],
+      "checks": { "test": ["npm", "test"] }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "agent-operator",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Budget-capped, owner-approved operating agent: watcher / fixer / verifier roles over a findings queue. Read registered projects; write only via a branch and a draft PR.",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "operator": "node src/cli.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.137.0"
+  }
+}
