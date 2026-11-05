@@ -1,5 +1,7 @@
 # agent-operator
 
+> **SUPERSEDED.** Canonical code is `agent-platform/operator/`. Do not edit here; this repo is awaiting archive.
+
 Budget-capped operating agent on the Claude API: watcher / fixer / verifier roles over a shared findings queue. Reads registered projects; writes only via an isolated git worktree and a **draft PR**. No merge tool, no push-to-default path. A human merges.
 
 ## Commands
@@ -34,7 +36,3 @@ Node >= 22, ESM (`"type": "module"`). Env: `ANTHROPIC_API_KEY`, `OPERATOR_WORKSP
 ## Known gaps
 
 Untested against live services: the CLI, real Claude calls, real `git push` / `gh pr create`, `http_check` / `run_check`. Ledger is single-process; never run two scans in parallel.
-
-## Duplication warning
-
-`src/` is currently byte-identical to `agent-platform/operator/src/`. A fix in one must be mirrored in the other until one is made the source of truth.
