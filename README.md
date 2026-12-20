@@ -1,5 +1,10 @@
 # agent-operator
 
+[![CI](https://github.com/hamidqachba-eng/agent-operator/actions/workflows/ci.yml/badge.svg)](https://github.com/hamidqachba-eng/agent-operator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
+![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)
+
 A small, budget-capped operating agent built on the Claude API. One agent, three roles
 (watcher, fixer, verifier) sharing a findings queue. It can read the projects you register;
 it can only change code through an isolated git worktree and a **draft pull request**.
@@ -7,6 +12,28 @@ There is no merge tool and no push-to-default path: a human merges.
 
 Built to show the parts of an agent that matter in production: hard limits, guarded tools,
 cost control and tests that run with no network.
+
+```mermaid
+flowchart LR
+    subgraph Roles["Role-scoped tools"]
+        W["Watcher\n(read-only)"]
+        F["Fixer\n(write, worktree-only)"]
+        V["Verifier\n(read-only)"]
+    end
+
+    PJ[("Registered\nprojects")] -->|scan| W
+    W -->|push finding| Q[("Findings\nqueue")]
+    Q -->|claim| F
+    F -->|isolated git worktree| WT[("operator/* branch")]
+    WT -->|draft PR, no push to default| PR["Draft Pull Request"]
+    PR -->|independent check| V
+    V -->|pass/fail| Q
+
+    BG["Budget guard\n(hard cap, fails closed)"] -.gates every call.-> W
+    BG -.-> F
+    BG -.-> V
+    G["Path &amp; size guards\n(symlink-safe, secrets denied)"] -.gates every tool call.-> Roles
+```
 
 ## Design
 
