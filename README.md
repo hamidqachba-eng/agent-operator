@@ -50,14 +50,6 @@ flowchart LR
   unknown model, a corrupt ledger or a non-positive config.
 - **Findings queue** (`src/findings.js`): claims are released when a fixer opens no PR.
 
-## Limits
-
-- `run_check` is **not a sandbox**. The fixer can edit source and test files, and `npm test` then runs that code
-  as your user. The environment is scrubbed, but the code can still read keys from the parent process
-  (`/proc/<pid>/environ` on Linux) or from files, and it has network access. Run the fixer in a disposable
-  container or VM with no secrets worth stealing and restricted network access.
-- CI, build and dependency files are read-only for the fixer, so it cannot bump dependencies.
-
 ## Run
 
 ```
@@ -77,7 +69,7 @@ Environment: `OPERATOR_MODEL`, `OPERATOR_BUDGET_GBP` (default 50), `OPERATOR_GBP
 
 ## Status
 
-- **Implemented and tested** (25 tests, mock model, real git, no network): budget guard (pricing, hard
+- **Implemented and tested** (29 tests, mock model, real git, no network): budget guard (pricing, hard
   stop, month rollover, fail-closed), findings queue, path guards, loop caps, role/tool scoping,
   worktree isolation, PR path with push and `gh` stubbed, notifications.
 - **Implemented but untested:** the CLI, live Claude calls, real `git push` and `gh pr create`,
@@ -89,6 +81,12 @@ Environment: `OPERATOR_MODEL`, `OPERATOR_BUDGET_GBP` (default 50), `OPERATOR_GBP
 The budget caps what this tool spends as measured from API responses. It is not provider-side
 enforcement: also set a spend limit in your Anthropic Console. The ledger is single-process, so don't
 run two scans in parallel.
+
+`run_check` is **not a sandbox**. The fixer can edit source and test files, and `npm test` then runs that
+code as your user. The environment is scrubbed, but the code can still read keys from the parent process
+(`/proc/<pid>/environ` on Linux) or from files, and it has network access. Run the fixer in a disposable
+container or VM with restricted network access. CI, build and dependency files are read-only for the
+fixer, so it cannot bump dependencies.
 
 ## Licence
 
