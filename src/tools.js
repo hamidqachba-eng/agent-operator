@@ -3,8 +3,8 @@
 // There is deliberately no merge tool and no push-to-default-branch path.
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveInside, isDenied, MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_DIFF_LINES } from './guards.js';
-import { exec as realExec } from './exec.js';
+import { resolveInside, isDenied, isWriteDenied, MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_DIFF_LINES } from './guards.js';
+import { exec as realExec, scrubbedEnv } from './exec.js';
 
 const schema = (name, description, properties, required = []) => ({
   name, description, input_schema: { type: 'object', properties, required },
@@ -38,7 +38,8 @@ export function walk(root, rel = '.', out = [], limit = 2000) {
   const dir = path.join(root, rel);
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const r = path.join(rel, e.name);
-    if (isDenied(r) || out.length >= limit) continue;
+    // Symlinks are never listed or followed: they can point outside the project root.
+    if (e.isSymbolicLink() || isDenied(r) || out.length >= limit) continue;
     if (e.isDirectory()) walk(root, r, out, limit);
     else out.push(r);
   }
@@ -68,7 +69,8 @@ export function buildHandlers(role, ctx) {
       const files = fs.statSync(base).isDirectory() ? walk(readRoot, rel0) : [rel0];
       const hits = [];
       for (const f of files) {
-        const abs = path.join(readRoot, f);
+        let abs;
+        try { abs = resolveInside(readRoot, f); } catch { continue; } // symlink/denied file: skip silently
         if (fs.statSync(abs).size > MAX_READ_BYTES) continue;
         fs.readFileSync(abs, 'utf8').split('\n').forEach((line, i) => {
           if (hits.length < 50 && re.test(line)) hits.push(`${f}:${i + 1}:${line.slice(0, 200)}`);
@@ -89,7 +91,8 @@ export function buildHandlers(role, ctx) {
       const cmd = ctx.project.checks?.[name];
       if (!cmd) throw new Error(`unknown check "${name}". Available: ${Object.keys(ctx.project.checks ?? {}).join(', ') || 'none'}`);
       const [bin, ...args] = cmd;
-      return run(bin, args, { cwd: writeRoot ?? readRoot, timeoutMs: 180_000 });
+      // Env is scrubbed: model-edited code may run here (e.g. `npm test`), so it must not see secrets.
+      return run(bin, args, { cwd: writeRoot ?? readRoot, timeoutMs: 180_000, env: scrubbedEnv() });
     },
     record_finding: async (f) => {
       const { created, finding } = ctx.queue.add({ project: ctx.project.id, ...f });
@@ -98,7 +101,7 @@ export function buildHandlers(role, ctx) {
     write_file: async ({ path: p, content }) => {
       if (!writeRoot) throw new Error('no fix worktree is active');
       if (Buffer.byteLength(content) > MAX_WRITE_BYTES) throw new Error('content too large');
-      const abs = resolveInside(writeRoot, p);
+      const abs = resolveInside(writeRoot, p, { write: true });
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, content);
       return `wrote ${p}`;
@@ -106,6 +109,13 @@ export function buildHandlers(role, ctx) {
     open_pr: async ({ title, body }) => {
       if (!writeRoot || !ctx.branch?.startsWith('operator/')) throw new Error('no operator/* fix branch is active');
       await run('git', ['add', '-A'], { cwd: writeRoot });
+      // Catch files changed by other means than write_file (e.g. a check run that touched CI files).
+      const staged = (await run('git', ['diff', '--cached', '--name-only'], { cwd: writeRoot })).split('\n').filter(Boolean);
+      const bad = staged.filter((f) => isWriteDenied(f) || isDenied(f));
+      if (bad.length) {
+        await run('git', ['reset', '-q'], { cwd: writeRoot });
+        throw new Error(`refusing to commit protected files: ${bad.join(', ')}`);
+      }
       const stat = await run('git', ['diff', '--cached', '--numstat'], { cwd: writeRoot });
       const lines = stat.split('\n').filter(Boolean).reduce((n, l) => n + (parseInt(l.split('\t')[0], 10) || 0) + (parseInt(l.split('\t')[1], 10) || 0), 0);
       if (lines === 0) throw new Error('nothing changed; nothing to open');

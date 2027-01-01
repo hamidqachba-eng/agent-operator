@@ -3,7 +3,7 @@
 [![CI](https://github.com/hamidqachba-eng/agent-operator/actions/workflows/ci.yml/badge.svg)](https://github.com/hamidqachba-eng/agent-operator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
-![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-29%20passing-brightgreen)
 
 A small, budget-capped operating agent built on the Claude API. One agent, three roles
 (watcher, fixer, verifier) sharing a findings queue. It can read the projects you register;
@@ -69,7 +69,7 @@ Environment: `OPERATOR_MODEL`, `OPERATOR_BUDGET_GBP` (default 50), `OPERATOR_GBP
 
 ## Status
 
-- **Implemented and tested** (25 tests, mock model, real git, no network): budget guard (pricing, hard
+- **Implemented and tested** (29 tests, mock model, real git, no network): budget guard (pricing, hard
   stop, month rollover, fail-closed), findings queue, path guards, loop caps, role/tool scoping,
   worktree isolation, PR path with push and `gh` stubbed, notifications.
 - **Implemented but untested:** the CLI, live Claude calls, real `git push` and `gh pr create`,
@@ -81,6 +81,12 @@ Environment: `OPERATOR_MODEL`, `OPERATOR_BUDGET_GBP` (default 50), `OPERATOR_GBP
 The budget caps what this tool spends as measured from API responses. It is not provider-side
 enforcement: also set a spend limit in your Anthropic Console. The ledger is single-process, so don't
 run two scans in parallel.
+
+`run_check` is **not a sandbox**. The fixer can edit source and test files, and `npm test` then runs that
+code as your user. The environment is scrubbed, but the code can still read keys from the parent process
+(`/proc/<pid>/environ` on Linux) or from files, and it has network access. Run the fixer in a disposable
+container or VM with restricted network access. CI, build and dependency files are read-only for the
+fixer, so it cannot bump dependencies.
 
 ## Licence
 
