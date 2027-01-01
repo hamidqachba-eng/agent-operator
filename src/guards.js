@@ -22,8 +22,25 @@ export function isDenied(rel) {
   return DENY.some((re) => re.test(norm));
 }
 
+// Extra paths the fixer may READ but never WRITE. These files control what runs in CI
+// or on `npm test`/install, so a model edit there is code execution, not a code fix.
+const WRITE_DENY = [
+  /^\.github(\/|$)/,
+  /(^|\/)\.(husky|githooks)(\/|$)/,
+  /(^|\/)package(-lock)?\.json$/,
+  /(^|\/)npm-shrinkwrap\.json$/,
+  /(^|\/)(yarn\.lock|pnpm-lock\.yaml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs)$/,
+  /(^|\/)(Makefile|Dockerfile|docker-compose[^/]*\.ya?ml)$/i,
+  /(^|\/)\.git(attributes|modules|ignore)$/,
+];
+
+export function isWriteDenied(rel) {
+  const norm = rel.split(path.sep).join('/');
+  return WRITE_DENY.some((re) => re.test(norm));
+}
+
 // Resolve `rel` inside `root`; throw if it escapes (.. or symlink) or is denied.
-export function resolveInside(root, rel) {
+export function resolveInside(root, rel, { write = false } = {}) {
   if (typeof rel !== 'string' || rel.includes('\0')) throw new Error('bad path');
   const realRoot = fs.realpathSync(root);
   const abs = path.resolve(realRoot, rel);
@@ -35,5 +52,6 @@ export function resolveInside(root, rel) {
   const relOut = path.relative(realRoot, abs);
   if (relOut.startsWith('..')) throw new Error(`path escapes project root: ${rel}`);
   if (isDenied(relOut)) throw new Error(`path is denied by policy: ${rel}`);
+  if (write && isWriteDenied(relOut)) throw new Error(`path is read-only for the fixer (CI/build/dependency file): ${rel}`);
   return abs;
 }

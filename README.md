@@ -3,7 +3,7 @@
 [![CI](https://github.com/hamidqachba-eng/agent-operator/actions/workflows/ci.yml/badge.svg)](https://github.com/hamidqachba-eng/agent-operator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
-![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-29%20passing-brightgreen)
 
 A small, budget-capped operating agent built on the Claude API. One agent, three roles
 (watcher, fixer, verifier) sharing a findings queue. It can read the projects you register;
@@ -49,6 +49,14 @@ flowchart LR
   would hit the cap the run stops with `stopped: budget` and makes no API call. Fails closed on an
   unknown model, a corrupt ledger or a non-positive config.
 - **Findings queue** (`src/findings.js`): claims are released when a fixer opens no PR.
+
+## Limits
+
+- `run_check` is **not a sandbox**. The fixer can edit source and test files, and `npm test` then runs that code
+  as your user. The environment is scrubbed, but the code can still read keys from the parent process
+  (`/proc/<pid>/environ` on Linux) or from files, and it has network access. Run the fixer in a disposable
+  container or VM with no secrets worth stealing and restricted network access.
+- CI, build and dependency files are read-only for the fixer, so it cannot bump dependencies.
 
 ## Run
 
