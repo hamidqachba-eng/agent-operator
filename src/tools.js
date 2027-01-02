@@ -99,7 +99,7 @@ export function buildHandlers(role, ctx) {
       return run(bin, args, { cwd: readRoot, timeoutMs: 180_000, env: scrubbedEnv() });
     },
     record_finding: async (f) => {
-      const { created, finding } = ctx.queue.add({ project: ctx.project.id, ...f });
+      const { created, finding } = ctx.queue.add({ ...f, project: ctx.project.id }) // the model cannot pick the project;
       return `${created ? 'created' : 'already known'}: ${finding.id} (${finding.status})`;
     },
     write_file: async ({ path: p, content }) => {
