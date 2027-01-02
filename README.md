@@ -82,11 +82,10 @@ The budget caps what this tool spends as measured from API responses. It is not 
 enforcement: also set a spend limit in your Anthropic Console. The ledger is single-process, so don't
 run two scans in parallel.
 
-`run_check` is **not a sandbox**. The fixer can edit source and test files, and `npm test` then runs that
-code as your user. The environment is scrubbed, but the code can still read keys from the parent process
-(`/proc/<pid>/environ` on Linux) or from files, and it has network access. Run the fixer in a disposable
-container or VM with restricted network access. CI, build and dependency files are read-only for the
-fixer, so it cannot bump dependencies.
+`run_check` is **not a sandbox**: code it runs can read this process's environment (`/proc`) and any
+`.env` file the user can read, and it has network access. So only the watcher (and a verifier with no fix
+worktree) may run checks, on code you have already reviewed. Model-written code is never executed here:
+let CI test the draft PR. The fixer cannot write build or dependency files.
 
 ## Licence
 

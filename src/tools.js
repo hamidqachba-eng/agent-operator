@@ -30,7 +30,8 @@ export const TOOL_DEFS = {
 
 export const ROLE_TOOLS = {
   watcher: ['list_files', 'read_file', 'grep', 'git_log', 'http_check', 'run_check', 'record_finding'],
-  fixer: ['list_files', 'read_file', 'grep', 'git_log', 'run_check', 'write_file', 'open_pr'],
+  // No run_check: the fixer writes code, and executing it here would expose keys and .env files.
+  fixer: ['list_files', 'read_file', 'grep', 'git_log', 'write_file', 'open_pr'],
   verifier: ['list_files', 'read_file', 'grep', 'git_log', 'http_check', 'run_check', 'set_verdict'],
 };
 
@@ -46,7 +47,9 @@ export function walk(root, rel = '.', out = [], limit = 2000) {
   return out;
 }
 
-// ctx: { project, root (read root), queue, finding?, worktree?, branch?, exec? }
+// ctx: { project, root (read root), queue, finding?, worktree?, branch?, exec?, modelCode? }
+// modelCode: the files under `root` were written by a model, so nothing there may be executed.
+const toolsFor = (role, modelCode) => ROLE_TOOLS[role].filter((n) => !(modelCode && n === 'run_check'));
 export function buildHandlers(role, ctx) {
   const run = ctx.exec ?? realExec;
   const readRoot = ctx.root;
@@ -91,11 +94,12 @@ export function buildHandlers(role, ctx) {
       const cmd = ctx.project.checks?.[name];
       if (!cmd) throw new Error(`unknown check "${name}". Available: ${Object.keys(ctx.project.checks ?? {}).join(', ') || 'none'}`);
       const [bin, ...args] = cmd;
-      // Env is scrubbed: model-edited code may run here (e.g. `npm test`), so it must not see secrets.
-      return run(bin, args, { cwd: writeRoot ?? readRoot, timeoutMs: 180_000, env: scrubbedEnv() });
+      // Defence in depth only. A scrubbed env does not stop code from reading /proc or .env files,
+      // so model-written code never gets this far (see toolsFor).
+      return run(bin, args, { cwd: readRoot, timeoutMs: 180_000, env: scrubbedEnv() });
     },
     record_finding: async (f) => {
-      const { created, finding } = ctx.queue.add({ project: ctx.project.id, ...f });
+      const { created, finding } = ctx.queue.add({ ...f, project: ctx.project.id }) // the model cannot pick the project;
       return `${created ? 'created' : 'already known'}: ${finding.id} (${finding.status})`;
     },
     write_file: async ({ path: p, content }) => {
@@ -132,7 +136,7 @@ export function buildHandlers(role, ctx) {
       return `finding ${ctx.finding.id} -> ${to}`;
     },
   };
-  return Object.fromEntries(ROLE_TOOLS[role].map((n) => [n, all[n]]));
+  return Object.fromEntries(toolsFor(role, ctx.modelCode).map((n) => [n, all[n]]));
 }
 
-export const toolDefsFor = (role) => ROLE_TOOLS[role].map((n) => TOOL_DEFS[n]);
+export const toolDefsFor = (role, modelCode) => toolsFor(role, modelCode).map((n) => TOOL_DEFS[n]);
